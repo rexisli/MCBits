@@ -1,0 +1,365 @@
+// ============================================================================
+//  国内镜像:buildscript 阶段(解析插件 classpath)
+//  mcbits.useMirror=false 即可一键切回纯官方源
+//  注意:plugins {} 之前只允许 buildscript {} / pluginManagement {} / plugins {},
+//  所以 ext 变量定义必须放在 plugins {} 之后(见下方)。
+// ============================================================================
+buildscript {
+    repositories {
+        // These repositories are only for Gradle plugins, put any other repositories in the repository block further below
+        if (providers.gradleProperty('mcbits.useMirror').getOrElse('true').toBoolean()) {
+            // 阿里云聚合仓库(Maven Central 镜像),官方仓库在下面兜底
+            maven {
+                name = 'AliyunPublic'
+                url = providers.gradleProperty('mcbits.mirror.mavenCentral')
+                        .getOrElse('https://maven.aliyun.com/repository/public/')
+            }
+        }
+        maven { url = 'https://repo.spongepowered.org/repository/maven-public/' }
+        mavenCentral()
+    }
+    dependencies {
+        // MixinGradle:Sponge 官方仓库(国内可用),Maven Central 兜底
+        classpath 'org.spongepowered:mixingradle:0.7-SNAPSHOT'
+    }
+}
+
+plugins {
+    id 'eclipse'
+    id 'idea'
+    // 版本区间 [6.0.16,6.2) 需要 Gradle 向各仓库拉 maven-metadata.xml;
+    // 若解析变慢或报找不到版本,可改成固定版本,例如 '6.0.54'
+    id 'net.minecraftforge.gradle' version '[6.0.16,6.2)'
+}
+
+// ============================================================================
+//  国内镜像开关与地址(详见 gradle.properties;settings.gradle 用的是同一批属性)
+// ============================================================================
+ext.useMirror = providers.gradleProperty('mcbits.useMirror').getOrElse('true').toBoolean()
+ext.mirrorMavenCentral = providers.gradleProperty('mcbits.mirror.mavenCentral')
+        .getOrElse('https://maven.aliyun.com/repository/public/')
+ext.mirrorForge = providers.gradleProperty('mcbits.repo.forge')
+        .getOrElse('https://maven.minecraftforge.net/')
+ext.mirrorSponge = providers.gradleProperty('mcbits.repo.sponge')
+        .getOrElse('https://repo.spongepowered.org/repository/maven-public/')
+
+apply plugin: 'org.spongepowered.mixin'
+
+group = mod_group_id
+version = mod_version
+
+base {
+    archivesName = mod_id
+}
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(17)
+}
+
+minecraft {
+    // The mappings can be changed at any time and must be in the following format.
+    // Channel:   Version:
+    // official   MCVersion             Official field/method names from Mojang mapping files
+    // parchment  YYYY.MM.DD-MCVersion  Open community-sourced parameter names and javadocs layered on top of official
+    //
+    // You must be aware of the Mojang license when using the 'official' or 'parchment' mappings.
+    // See more information here: https://github.com/MinecraftForge/MCPConfig/blob/master/Mojang.md
+    //
+    // Parchment is an unofficial project maintained by ParchmentMC, separate from MinecraftForge
+    // Additional setup is needed to use their mappings: https://parchmentmc.org/docs/getting-started
+    //
+    // Use non-default mappings at your own risk. They may not always work.
+    // Simply re-run your setup task after changing the mappings to update your workspace.
+    mappings channel: mapping_channel, version: mapping_version
+
+    // When true, this property will have all Eclipse/IntelliJ IDEA run configurations run the "prepareX" task for the given run configuration before launching the game.
+    // In most cases, it is not necessary to enable.
+    // enableEclipsePrepareRuns = true
+    // enableIdeaPrepareRuns = true
+
+    // This property allows configuring Gradle's ProcessResources task(s) to run on IDE output locations before launching the game.
+    // It is REQUIRED to be set to true for this template to function.
+    // See https://docs.gradle.org/current/dsl/org.gradle.language.jvm.tasks.ProcessResources.html
+    copyIdeResources = true
+
+    // When true, this property will add the folder name of all declared run configurations to generated IDE run configurations.
+    // The folder name can be set on a run configuration using the "folderName" property.
+    // By default, the folder name of a run configuration is the name of the Gradle project containing it.
+    // generateRunFolders = true
+
+    // This property enables access transformers for use in development.
+    // They will be applied to the Minecraft artifact.
+    // The access transformer file can be anywhere in the project.
+    // However, it must be at "META-INF/accesstransformer.cfg" in the final mod jar to be loaded by Forge.
+    // This default location is a best practice to automatically put the file in the right place in the final jar.
+    // See https://docs.minecraftforge.net/en/latest/advanced/accesstransformers/ for more information.
+    // accessTransformer = file('src/main/resources/META-INF/accesstransformer.cfg')
+
+    // Default run configurations.
+    // These can be tweaked, removed, or duplicated as needed.
+    runs {
+        // applies to all the run configs below
+        configureEach {
+            workingDirectory project.file('run')
+
+            // Recommended logging data for a userdev environment
+            // The markers can be added/remove as needed separated by commas.
+            // "SCAN": For mods scan.
+            // "REGISTRIES": For firing of registry events.
+            // "REGISTRYDUMP": For getting the contents of all registries.
+            property 'forge.logging.markers', 'REGISTRIES'
+
+
+            // Recommended logging level for the console
+            // You can set various levels here.
+            // Please read: https://stackoverflow.com/questions/2031163/when-to-use-the-different-log-levels
+            property 'forge.logging.console.level', 'debug'
+
+            mods {
+                "${mod_id}" {
+                    source sourceSets.main
+                }
+            }
+        }
+
+        client {
+            // Comma-separated list of namespaces to load gametests from. Empty = all namespaces.
+            property 'forge.enabledGameTestNamespaces', mod_id
+        }
+
+        server {
+            property 'forge.enabledGameTestNamespaces', mod_id
+            args '--nogui'
+        }
+
+        // This run config launches GameTestServer and runs all registered gametests, then exits.
+        // By default, the server will crash when no gametests are provided.
+        // The gametest system is also enabled by default for other run configs under the /test command.
+        gameTestServer {
+            property 'forge.enabledGameTestNamespaces', mod_id
+        }
+
+        data {
+            // example of overriding the workingDirectory set in configureEach above
+            workingDirectory project.file('run-data')
+
+            // Specify the modid for data generation, where to output the resulting resource, and where to look for existing resources.
+            args '--mod', mod_id, '--all', '--output', file('src/generated/resources/'), '--existing', file('src/main/resources/')
+        }
+    }
+}
+
+mixin {
+    add sourceSets.main, "${mod_id}.refmap.json"
+
+    config "${mod_id}.mixins.json"
+}
+
+// Include resources generated by data generators.
+sourceSets.main.resources { srcDir 'src/generated/resources' }
+
+repositories {
+    // ------------------------------------------------------------------------
+    //  国内镜像优先,官方源在后兜底(Gradle 按声明顺序逐个尝试)
+    // ------------------------------------------------------------------------
+    if (useMirror) {
+        // Maven Central 等公共构件
+        maven {
+            name = 'AliyunPublic'
+            url = mirrorMavenCentral
+        }
+    }
+
+    // ForgeGradle 会自动加上 Forge Maven 与 Maven Central;
+    // 这里显式声明,保证 forge / userdev / MCPConfig 等构件一定能解析到。
+    maven {
+        name = 'MinecraftForge'
+        url = mirrorForge
+    }
+    maven {
+        name = 'Sponge'
+        url = mirrorSponge
+    }
+    mavenCentral()
+
+    // If you have mod jar dependencies in ./libs, you can declare them as a repository like so.
+    // See https://docs.gradle.org/current/userguide/declaring_repositories.html#sub:flat_dir_resolver
+    // flatDir {
+    //     dir 'libs'
+    // }
+}
+
+// 把易变的依赖版本写成解析期约束,避免 Gradle 为了版本区间去逐个仓库拉
+// maven-metadata.xml(国内构建最慢的步骤之一,锁定版本能明显提速)。
+// 这里只锁 Mixin —— ForgeGradle 依赖的 ASM 版本由它自己管理,不要强行干预。
+configurations.configureEach { cfg ->
+    cfg.resolutionStrategy {
+        force 'org.spongepowered:mixin:0.8.5'
+    }
+}
+
+dependencies {
+    // Specify the version of Minecraft to use.
+    // Any artifact can be supplied so long as it has a "userdev" classifier artifact and is a compatible patcher artifact.
+    // The "userdev" classifier will be requested and setup by ForgeGradle.
+    // If the group id is "net.minecraft" and the artifact id is one of ["client", "server", "joined"],
+    // then special handling is done to allow a setup of a vanilla dependency without the use of an external repository.
+    minecraft "net.minecraftforge:forge:${minecraft_version}-${forge_version}"
+
+    // Example mod dependency with JEI - using fg.deobf() ensures the dependency is remapped to your development mappings
+    // The JEI API is declared for compile time use, while the full JEI artifact is used at runtime
+    // compileOnly fg.deobf("mezz.jei:jei-${mc_version}-common-api:${jei_version}")
+    // compileOnly fg.deobf("mezz.jei:jei-${mc_version}-forge-api:${jei_version}")
+    // runtimeOnly fg.deobf("mezz.jei:jei-${mc_version}-forge:${jei_version}")
+
+    // Example mod dependency using a mod jar from ./libs with a flat dir repository
+    // This maps to ./libs/coolmod-${mc_version}-${coolmod_version}.jar
+    // The group id is ignored when searching -- in this case, it is "blank"
+    // implementation fg.deobf("blank:coolmod-${mc_version}:${coolmod_version}")
+
+    // For more info:
+    // http://www.gradle.org/docs/current/userguide/artifact_dependencies_tutorial.html
+    // http://www.gradle.org/docs/current/userguide/dependency_management.html
+
+    annotationProcessor 'org.spongepowered:mixin:0.8.5:processor'
+
+}
+
+// This block of code expands all declared replace properties in the specified resource targets.
+// A missing property will result in an error. Properties are expanded using ${} Groovy notation.
+// When "copyIdeResources" is enabled, this will also run before the game launches in IDE environments.
+// See https://docs.gradle.org/current/dsl/org.gradle.language.jvm.tasks.ProcessResources.html
+tasks.named('processResources', ProcessResources).configure {
+    var replaceProperties = [minecraft_version   : minecraft_version, minecraft_version_range: minecraft_version_range,
+                             forge_version       : forge_version, forge_version_range: forge_version_range,
+                             loader_version_range: loader_version_range,
+                             mod_id              : mod_id, mod_name: mod_name, mod_license: mod_license, mod_version: mod_version,
+                             mod_authors         : mod_authors, mod_description: mod_description,]
+
+    inputs.properties replaceProperties
+
+    filesMatching(['META-INF/mods.toml', 'pack.mcmeta']) {
+        expand replaceProperties + [project: project]
+    }
+}
+
+// Example for how to get properties into the manifest for reading at runtime.
+tasks.named('jar', Jar).configure {
+    manifest {
+        attributes(["Specification-Title"     : mod_id,
+                    "Specification-Vendor"    : mod_authors,
+                    "Specification-Version"   : "1", // We are version 1 of ourselves
+                    "Implementation-Title"    : project.name,
+                    "Implementation-Version"  : project.jar.archiveVersion,
+                    "Implementation-Vendor"   : mod_authors,
+                    "Implementation-Timestamp": new Date().format("yyyy-MM-dd'T'HH:mm:ssZ")])
+    }
+
+    // This is the preferred method to reobfuscate your jar file
+    finalizedBy 'reobfJar'
+}
+
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8' // Use the UTF-8 charset for Java compilation
+}
+
+// ============================================================================
+//  混淆模组支持(让 runClient 能加载第三方混淆发布的模组)
+//
+//  背景:runClient 跑的是 userdev 环境,运行时使用**官方映射名**;而网上发布的
+//  模组 jar 用的是 **SRG 名**。把混淆 jar 直接丢进 run/mods/ 会因类名对不上而崩溃,
+//  必须先经 ForgeGradle 重映射(SRG -> 官方名),这就是 fg.deobf 的作用。
+//
+//  用法:把要一起调试的第三方模组 jar 放进 mods-obf/,重新同步即可,无需改本文件。
+//  模组自身依赖的前置模组也要一并放进该目录。
+//
+//  依赖命名约定(ForgeGradle flatDir 规则):
+//    文件 <名称>-<版本>.jar  -> 依赖 "<名称>:<名称>:<版本>"
+//    文件 <名称>.jar         -> 依赖 "<名称>:<名称>:<任意非空版本>"
+//  例如 jei-1.20.1-forge-15.2.0.27.jar 会写成 jei-1.20.1-forge:jei-1.20.1-forge:15.2.0.27。
+//
+//  说明:
+//   - 走 runtimeOnly,这些 jar 不会被打进你的模组产物;
+//   - 若你的代码需要**调用**某个模组 API,在下面那个 afterEvaluate 里再补一行
+//     compileOnly fg.deobf(...)(compileOnly 不参与打包,是标准做法);
+//   - 放入新 jar 后需要重新同步 Gradle。
+//
+//  注意:必须放在 minecraft {} 之后 —— fg.deobf 依赖 "minecraft" 配置,
+//  而该配置由 minecraft {} 块创建。
+// ============================================================================
+
+/** mods-obf/ 目录。 */
+def obfModsDir = file('mods-obf')
+
+/** 去掉 .jar 后缀。 */
+def stripJarExt = { String fileName -> fileName.substring(0, fileName.length() - 4) }
+
+/** 解析 flatDir 依赖命名:返回 "group:name:version"。
+ *
+ *  规则(ForgeGradle flatDir):
+ *   - <名称>-<版本>.jar  -> "<名称>:<名称>:<版本>"
+ *   - <名称>.jar         -> "<名称>:<名称>:1.0"(flatDir 允许任意非空版本占位)
+ *
+ *  版本判定:取最后一个「其后不含点号的连字符」之后的内容当作版本,例如
+ *  jei-1.20.1-forge-15.2.0.27 -> 名称 jei-1.20.1-forge、版本 15.2.0.27。
+ */
+def parseFlatDirCoord = { String baseName ->
+    def idx = -1
+    for (int i = baseName.length() - 1; i >= 0; i--) {
+        if (baseName.charAt(i) == ('-' as char) && !baseName.substring(i + 1).contains('.')) {
+            idx = i
+            break
+        }
+    }
+    if (idx > 0 && idx < baseName.length() - 1) {
+        def name = baseName.substring(0, idx)
+        def version = baseName.substring(idx + 1)
+        return "${name}:${name}:${version}"
+    }
+    return "${baseName}:${baseName}:1.0"
+}
+
+// 把 mods-obf/ 注册成 flatDir 仓库,并在项目评估完成后按文件实际内容声明依赖。
+// 放在 afterEvaluate 里是为了:
+//   1) 此时 minecraft {} 已执行,fg.deobf 所需的 "minecraft" 配置已存在;
+//   2) 避免在配置期就去扫描目录/解析依赖,目录为空或不存在都不会报错。
+afterEvaluate {
+    def jars = obfModsDir.isDirectory()
+            ? (obfModsDir.listFiles({ File f -> f.isFile() && f.name.toLowerCase().endsWith('.jar') } as FileFilter) ?: new File[0])
+            : new File[0]
+
+    if (jars.length > 0) {
+        repositories {
+            flatDir { dir obfModsDir }
+        }
+        jars.each { File jar ->
+            def coord = parseFlatDirCoord(stripJarExt(jar.name))
+            dependencies {
+                // runtimeOnly:只参与运行,不会被打进本模组的产物
+                runtimeOnly fg.deobf(coord)
+                // 需要在自己的代码里引用该模组的类时,取消下面这行注释
+                // compileOnly fg.deobf(coord)
+            }
+        }
+        logger.lifecycle("[MCBits] mods-obf/ 发现 ${jars.length} 个混淆模组,将在 runClient 中重映射后加载")
+    }
+}
+
+tasks.register('listObfMods') {
+    group = 'mcbits'
+    description = '列出 mods-obf/ 中会被重映射并加入 runClient 的模组 jar,以及对应的依赖写法'
+    doLast {
+        def jars = obfModsDir.isDirectory()
+                ? (obfModsDir.listFiles({ File f -> f.isFile() && f.name.toLowerCase().endsWith('.jar') } as FileFilter) ?: new File[0])
+                : new File[0]
+        if (jars.length == 0) {
+            logger.lifecycle("[MCBits] ${obfModsDir.name}/ 为空,runClient 不会加载额外的混淆模组")
+            return
+        }
+        logger.lifecycle("[MCBits] ${obfModsDir.name}/ 中共 ${jars.length} 个 jar,将被重映射并加入 runClient:")
+        jars.sort { it.name }.each { File jar ->
+            logger.lifecycle("  - ${jar.name}  ->  runtimeOnly fg.deobf('${parseFlatDirCoord(stripJarExt(jar.name))}')")
+        }
+    }
+}
+
