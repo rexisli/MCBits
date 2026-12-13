@@ -1,0 +1,21 @@
+{
+  "loader": "forge:separate_transforms",
+  "gui_light": "front",
+  "textures": {
+    "particle": "mcbits:item/proton"
+  },
+  "base": {
+    "parent": "mcbits:item/information_particle",
+    "textures": {
+      "cube": "mcbits:item/cube/ed8069"
+    }
+  },
+  "perspectives": {
+    "gui": {
+      "parent": "minecraft:item/generated",
+      "textures": {
+        "layer0": "mcbits:item/proton"
+      }
+    }
+  }
+}

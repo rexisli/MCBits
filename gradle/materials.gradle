@@ -1,0 +1,62 @@
+import groovy.json.JsonOutput
+
+// 模型和贴图由 tools/material_assets.py 离线生成。普通构建仅生成配方和 Forge 物品标签。
+def catalog = file('src/main/java/org/rexisli/mcbits/common/item/ElementCatalog.java')
+def output = layout.buildDirectory.dir('generated/materialData')
+def generateMaterials = tasks.register('generateMaterials') {
+    inputs.file(catalog)
+    outputs.dir(output)
+    doLast {
+        def elements = (catalog.getText('UTF-8') =~ /new Element\(\d+, "([a-z]+)"/).collect { it[1] }
+        if (elements.toSet().size() != 118 || elements.size() != 118) {
+            throw new GradleException('Expected 118 unique element names in ElementCatalog')
+        }
+        def writeJson = { String path, Map data ->
+            def target = output.get().file(path + '.json').asFile
+            target.parentFile.mkdirs()
+            target.setText(JsonOutput.toJson(data), 'UTF-8')
+        }
+        def groups = [dust:'dusts', ingot:'ingots', block:'storage_blocks']
+        groups.each { form, group ->
+            def entries = elements.collect { name -> 'mcbits:' + name + '_' + form }
+            writeJson('data/forge/tags/items/' + group, [replace:false, values:entries])
+        }
+        writeJson('data/mcbits/tags/items/solid', [replace:false, values:groups.values().collect { '#forge:' + it }])
+        def blocks = elements.collect { 'mcbits:' + it + '_block' }
+        ['minecraft/mineable/pickaxe', 'minecraft/needs_stone_tool', 'forge/storage_blocks'].each { tag ->
+            def parts = tag.split('/', 2)
+            writeJson('data/' + parts[0] + '/tags/blocks/' + parts[1], [replace:false, values:blocks])
+        }
+        elements.each { name ->
+            def id = name + '_block'
+            def key = 'mcbits:' + id
+            writeJson('assets/mcbits/blockstates/' + id, [variants:['':[model:'mcbits:block/' + id]]])
+            writeJson('assets/mcbits/models/block/' + id, [parent:'minecraft:block/cube_all', textures:[all:'mcbits:item/' + id]])
+            writeJson('data/forge/tags/blocks/storage_blocks/' + name, [replace:false, values:[key]])
+            writeJson('data/mcbits/loot_tables/blocks/' + id, [type:'minecraft:block', pools:[[
+                rolls:1, entries:[[type:'minecraft:item', name:key]], conditions:[[condition:'minecraft:survives_explosion']]
+            ]]])
+            // 固态包含粉、锭和块。配方涉及数量时仍需按各形态的单位分别计算。
+            writeJson('data/mcbits/tags/items/solid/' + name,
+                    [replace:false, values:groups.values().collect { '#forge:' + it + '/' + name }])
+            groups.each { form, group ->
+                // 合并到 Forge 材料标签，保留原版和其他模组提供的同类物品。
+                writeJson('data/forge/tags/items/' + group + '/' + name,
+                        [replace:false, values:['mcbits:' + name + '_' + form]])
+            }
+            def convert = { String from, int consumed, String to, int produced ->
+                def input = 'mcbits:' + name + '_' + from
+                def result = 'mcbits:' + name + '_' + to
+                writeJson('data/mcbits/recipes/material/' + name + '_' + from + '_to_' + to,
+                    [type:'minecraft:crafting_shapeless', category:'misc', ingredients:[[item:input]] * consumed,
+                     result:[item:result, count:produced]])
+            }
+            convert('dust', 1, 'ingot', 1)
+            convert('ingot', 1, 'dust', 1)
+            convert('ingot', 9, 'block', 1)
+            convert('block', 1, 'ingot', 9)
+        }
+    }
+}
+sourceSets.main.resources.srcDir(output)
+tasks.named('processResources') { dependsOn(generateMaterials) }

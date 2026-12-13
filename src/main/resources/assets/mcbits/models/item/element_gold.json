@@ -1,0 +1,21 @@
+{
+  "loader": "forge:separate_transforms",
+  "gui_light": "front",
+  "textures": {
+    "particle": "mcbits:item/element_gold"
+  },
+  "base": {
+    "parent": "mcbits:item/information_particle",
+    "textures": {
+      "cube": "mcbits:item/cube/ffbe19"
+    }
+  },
+  "perspectives": {
+    "gui": {
+      "parent": "minecraft:item/generated",
+      "textures": {
+        "layer0": "mcbits:item/element_gold"
+      }
+    }
+  }
+}
